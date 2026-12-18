@@ -787,12 +787,22 @@ end;
 
 class method DelphiString.LowerCase(const S: DelphiString): DelphiString;
 begin
-  result := S.fData.ToLower;
+  result := S;
+{$IF ISLAND}
+  result.fData := IslandLower(S.fData);
+{$ELSE}
+  result.fData := S.fData.ToLower;
+{$ENDIF}
 end;
 
 class method DelphiString.UpperCase(const S: DelphiString): DelphiString;
 begin
-  result := S.fData.ToUpper;
+  result := S;
+{$IF ISLAND}
+  result.fData := IslandUpper(S.fData);
+{$ELSE}
+  result.fData := S.fData.ToUpper;
+{$ENDIF}
 end;
 
 method DelphiString.CompareTo(const strB: DelphiString): Integer;
@@ -1212,8 +1222,13 @@ begin
   var lOldValue: DelphiString := '';
   var lToParse: DelphiString := '';
   if TReplaceFlags.rfIgnoreCase in ReplaceFlags then begin
+{$IF ISLAND}
+    lOldValue := IslandUpper(OldValue.fData);
+    lToParse := IslandUpper(fData);
+{$ELSE}
     lOldValue := OldValue.ToUpper;
     lToParse := fData.ToUpper;
+{$ENDIF}
   end
   else begin
     lOldValue := OldValue;
@@ -1523,22 +1538,38 @@ end;
 
 method DelphiString.ToLower: DelphiString;
 begin
+{$IF ISLAND}
+  result := IslandLower(fData);
+{$ELSE}
   result := fData.ToLower;
+{$ENDIF}
 end;
 
 method DelphiString.ToLowerInvariant: DelphiString;
 begin
+{$IF ISLAND}
+  result := IslandLower(fData);
+{$ELSE}
   result := fData.ToLowerInvariant;
+{$ENDIF}
 end;
 
 method DelphiString.ToUpper: DelphiString;
 begin
+{$IF ISLAND}
+  result := IslandUpper(fData);
+{$ELSE}
   result := fData.ToUpper;
+{$ENDIF}
 end;
 
 method DelphiString.ToUpperInvariant: DelphiString;
 begin
+{$IF ISLAND}
+  result := IslandUpper(fData);
+{$ELSE}
   result := fData.ToUpperInvariant;
+{$ENDIF}
 end;
 
 method DelphiString.Trim: DelphiString;
@@ -1844,12 +1875,20 @@ end;
 
 method DelphiString.ToLower(LocaleID: TLocaleID): DelphiString;
 begin
+{$IF ISLAND}
+  result := IslandLower(fData);
+{$ELSE}
   result := fData.ToLower(LocaleID);
+{$ENDIF}
 end;
 
 method DelphiString.ToUpper(LocaleID: TLocaleID): DelphiString;
 begin
+{$IF ISLAND}
+  result := IslandUpper(fData);
+{$ELSE}
   result := fData.ToUpper(LocaleID);
+{$ENDIF}
 end;
 
 

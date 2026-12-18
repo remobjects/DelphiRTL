@@ -823,7 +823,11 @@ begin
     if lNumbers.length > 0 then TryStrToInt(lNumbers[0], out fMajor);
     if lNumbers.length > 1 then TryStrToInt(lNumbers[1], out fMinor);
   end;
+  {$IF ISLAND}
+  var lOSName := IslandLower(fName);
+{$ELSE}
   var lOSName := fName.ToLowerInvariant;
+{$ENDIF}
   if lOSName.Contains("windows") then fPlatform := TPlatform.pfWindows
   else if lOSName.Contains("linux") then fPlatform := TPlatform.pfLinux
   else if lOSName.Contains("mac") then fPlatform := TPlatform.pfMacOS
@@ -836,7 +840,7 @@ begin
   fServicePackMajor := lOS.Version.MajorRevision;
   fServicePackMinor := lOS.Version.MinorRevision;
   fBuild := lOS.Version.Build;
-  if fName.ToLower.Contains("windows") then fPlatform := TPlatform.pfWindows
+  if {$IF ISLAND}IslandLower(fName){$ELSE}fName.ToLower{$ENDIF}.Contains("windows") then fPlatform := TPlatform.pfWindows
   else fPlatform := TPlatform.pfNET;
   {$ELSEIF TOFFEE}
   fMajor := NSProcessInfo.processInfo.operatingSystemVersion.majorVersion;
