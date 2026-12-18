@@ -897,40 +897,48 @@ end;
 
 method TStrings.SetDelimitedTextWithChars(aValue: DelphiString; aDelimiter: Char; aQuote: Char);
 begin
+  // Delphi's rules: a field ends at the delimiter (without StrictDelimiter also at any
+  // control character or blank); a field starting with the quote character runs to the
+  // closing quote, a doubled quote standing for one; a trailing delimiter adds no item.
   Clear;
+  BeginUpdate;
   try
+    var lText: RemObjects.Elements.RTL.String := aValue;
+    var n := if lText = nil then 0 else lText.Length;
     var i := 0;
-    var j := 0;
-    var lTmp: DelphiString := '';
-    while i <= aValue.Length - 1 do begin
-      case aValue.Chars[i] of
-        aQuote: begin
-          var lInQuote := false;
-          j := i + 1;
-          while j <= aValue.Length - 1 do begin
-            if (aValue.Chars[j] = aQuote) then
-              lInQuote := not lInQuote
+    while i < n do begin
+      if not StrictDelimiter then
+        while (i < n) and (lText[i] <= ' ') and (lText[i] <> aDelimiter) do inc(i);
+      if i >= n then break;
+      var lField := new RemObjects.Elements.RTL.StringBuilder;
+      if lText[i] = aQuote then begin
+        inc(i);
+        while i < n do begin
+          if lText[i] = aQuote then begin
+            if (i + 1 < n) and (lText[i + 1] = aQuote) then begin
+              lField.Append(aQuote);
+              inc(i, 2);
+            end
             else begin
-              if (aValue.Chars[j] = aDelimiter) and (not lInQuote) then
-                break;
-              lInQuote := false;
+              inc(i);
+              break;
             end;
-            inc(j);
+          end
+          else begin
+            lField.Append(lText[i]);
+            inc(i);
           end;
-            lTmp := aValue.SubString(i, j - i).DeQuotedString(aQuote);
         end;
-
-        else begin
-          j := i + 1;
-          while (j <= aValue.Length) and (IndexOfDelimiter(aValue[j], aDelimiter, aQuote) < 0) do
-            inc(j);
-          lTmp := aValue.SubString(i, j - i);
+        while (i < n) and (lText[i] <> aDelimiter) and (StrictDelimiter or (lText[i] > ' ')) do inc(i);
+      end
+      else
+        while (i < n) and (lText[i] <> aDelimiter) and (StrictDelimiter or (lText[i] >= ' ')) do begin
+          lField.Append(lText[i]);
+          inc(i);
         end;
-        &Add(lTmp);
-        i := j + 1;
-      end;
+      &Add(lField.ToString);
+      if i < n then inc(i);
     end;
-
   finally
     EndUpdate;
   end;

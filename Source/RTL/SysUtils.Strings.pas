@@ -79,9 +79,9 @@ begin
   var lTmp := new Char[S.Length];
   for i: Integer := 0 to S.Length - 1 do
   if S.Chars[i] in ['a'..'z'] then
-    lTmp[i] := Char(Integer(S[i]) xor $0020)
+    lTmp[i] := Char(Integer(S.Chars[i]) xor $0020)
   else
-    lTmp[i] := S[i];
+    lTmp[i] := S.Chars[i];
   result := DelphiString.&Create(lTmp);
 end;
 
@@ -95,7 +95,11 @@ begin
   if LocaleOptions = TLocaleOptions.loInvariantLocale then
     result := UpperCase(S)
   else
+{$IF ISLAND}
+    result := IslandUpper(S);
+{$ELSE}
     result := S.ToUpper(TLanguages.UserDefaultLocale);
+{$ENDIF}
 end;
 
 function LowerCase(const S: DelphiString): DelphiString;
@@ -103,9 +107,9 @@ begin
   var lTmp := new Char[S.Length];
   for i: Integer := 0 to S.Length - 1 do
   if S.Chars[i] in ['A'..'Z'] then
-    lTmp[i] := Char(Integer(S[i]) or $0020)
+    lTmp[i] := Char(Integer(S.Chars[i]) or $0020)
   else
-    lTmp[i] := S[i];
+    lTmp[i] := S.Chars[i];
   result := DelphiString.&Create(lTmp);
 end;
 
@@ -119,7 +123,11 @@ begin
   if LocaleOptions = TLocaleOptions.loInvariantLocale then
     result := LowerCase(S)
   else
+{$IF ISLAND}
+    result := IslandLower(S);
+{$ELSE}
     result := S.ToLower(TLanguages.UserDefaultLocale);
+{$ENDIF}
 end;
 
 function CompareStr(const S1, S2: DelphiString): Integer;
@@ -196,12 +204,20 @@ end;
 
 function AnsiUpperCase(const S: DelphiString): DelphiString;
 begin
+{$IF ISLAND}
+  result := IslandUpper(S);
+{$ELSE}
   result := S.ToUpper;
+{$ENDIF}
 end;
 
 function AnsiLowerCase(const S: DelphiString): DelphiString;
 begin
+{$IF ISLAND}
+  result := IslandLower(S);
+{$ELSE}
   result := S.ToLower;
+{$ENDIF}
 end;
 
 function AnsiCompareStr(const S1, S2: DelphiString): Integer;
@@ -291,7 +307,7 @@ end;
 
 function UIntToStr(Value: UInt64): DelphiString;
 begin
-  result := Convert.ToString(Int64(Value));
+  result := Value.ToString;
 end;
 
 function IntToHex(Value: Integer; Digits: Integer): DelphiString;
@@ -311,77 +327,140 @@ begin
 end;
 {$ENDIF}
 
+// Delphi's integer parsing: optional sign, then decimal digits, or `$` / `0x` followed by
+// hex digits. Convert.ToInt64 does neither hex nor values above Int64.MaxValue, and the
+// seeds, parameters and fixtures of prng-pascal use both. False when S is empty, has a
+// stray character, or does not fit in 64 bits.
+function ParseDelphiInteger(const S: DelphiString; out Magnitude: UInt64; out Negative: Boolean): Boolean;
+begin
+  Magnitude := 0;
+  Negative := false;
+  result := false;
+  var lText: RemObjects.Elements.RTL.String := S;
+  if lText = nil then exit;
+  lText := lText.Trim;
+  var i := 0;
+  var n := lText.Length;
+  if n = 0 then exit;
+  if (lText[0] = '-') or (lText[0] = '+') then
+  begin
+    Negative := lText[0] = '-';
+    inc(i);
+  end;
+  var lBase: UInt64 := 10;
+  if (i < n) and (lText[i] = '$') then
+  begin
+    lBase := 16;
+    inc(i);
+  end
+  else if (i + 1 < n) and (lText[i] = '0') and ((lText[i + 1] = 'x') or (lText[i + 1] = 'X')) then
+  begin
+    lBase := 16;
+    inc(i, 2);
+  end;
+  if i >= n then exit;
+  while i < n do
+  begin
+    var lC := ord(lText[i]);
+    var lDigit: UInt64;
+    if (lC >= ord('0')) and (lC <= ord('9')) then
+      lDigit := lC - ord('0')
+    else if (lBase = 16) and (lC >= ord('a')) and (lC <= ord('f')) then
+      lDigit := lC - ord('a') + 10
+    else if (lBase = 16) and (lC >= ord('A')) and (lC <= ord('F')) then
+      lDigit := lC - ord('A') + 10
+    else
+      exit;
+    if Magnitude > (High(UInt64) - lDigit) div lBase then exit;
+    Magnitude := Magnitude * lBase + lDigit;
+    inc(i);
+  end;
+  result := true;
+end;
+
+function TryDelphiInt64(const S: DelphiString; out Value: Int64): Boolean;
+begin
+  var lMagnitude: UInt64;
+  var lNegative: Boolean;
+  Value := 0;
+  result := false;
+  if not ParseDelphiInteger(S, out lMagnitude, out lNegative) then exit;
+  if lNegative then
+  begin
+    if lMagnitude > UInt64($8000000000000000) then exit;
+    Value := -Int64(lMagnitude);
+  end
+  else
+  begin
+    if lMagnitude > UInt64(High(Int64)) then exit;
+    Value := Int64(lMagnitude);
+  end;
+  result := true;
+end;
+
+function BadInteger(const S: DelphiString): Exception;
+begin
+  result := new EConvertError('"' + String(S) + '" is not a valid integer value');
+end;
+
 function StrToInt(const S: DelphiString): Integer;
 begin
-  result := S.ToInteger;
+  var lValue: Int64;
+  if not TryDelphiInt64(S, out lValue) or (lValue < Low(Integer)) or (lValue > High(Integer)) then
+    raise BadInteger(S);
+  result := Integer(lValue);
 end;
 
 function StrToIntDef(const S: DelphiString; aDefault: Integer): Integer;
 begin
-  try
-    result := S.ToInteger;
-
-  except
+  var lValue: Int64;
+  if TryDelphiInt64(S, out lValue) and (lValue >= Low(Integer)) and (lValue <= High(Integer)) then
+    result := Integer(lValue)
+  else
     result := aDefault;
-  end;
 end;
 
 function TryStrToInt(const S: DelphiString; out Value: Integer): Boolean;
 begin
-  try
-    Value := S.ToInteger;
-    result := true;
-
-  except
-    result := false;
-  end;
+  var lValue: Int64;
+  result := TryDelphiInt64(S, out lValue) and (lValue >= Low(Integer)) and (lValue <= High(Integer));
+  if result then Value := Integer(lValue) else Value := 0;
 end;
 
 function StrToInt64(const S: DelphiString): Int64;
 begin
-  result := S.ToInt64;
+  if not TryDelphiInt64(S, out result) then
+    raise BadInteger(S);
 end;
 
 function StrToInt64Def(const S: DelphiString; const aDefault: Int64): Int64;
 begin
-  try
-    result := S.ToInt64;
-
-  except
+  if not TryDelphiInt64(S, out result) then
     result := aDefault;
-  end;
 end;
 
 function TryStrToInt64(const S: DelphiString; out Value: Int64): Boolean;
 begin
-  try
-    Value := S.ToInt64;
-    result := true;
-
-  except
-    result := false;
-  end;
-end;
-
-function StrToUInt64(const S: DelphiString): UInt64;
-begin
-  result := S.ToInt64;
-end;
-
-function StrToUInt64Def(const S: DelphiString; const aDefault: UInt64): UInt64;
-begin
-  result := StrToInt64Def(S, aDefault);
+  result := TryDelphiInt64(S, out Value);
 end;
 
 function TryStrToUInt64(const S: DelphiString; out Value: UInt64): Boolean;
 begin
-  try
-    Value := S.ToInt64;
-    result := true;
+  var lNegative: Boolean;
+  result := ParseDelphiInteger(S, out Value, out lNegative) and not lNegative;
+  if not result then Value := 0;
+end;
 
-  except
-    result := false;
-  end;
+function StrToUInt64(const S: DelphiString): UInt64;
+begin
+  if not TryStrToUInt64(S, out result) then
+    raise BadInteger(S);
+end;
+
+function StrToUInt64Def(const S: DelphiString; const aDefault: UInt64): UInt64;
+begin
+  if not TryStrToUInt64(S, out result) then
+    result := aDefault;
 end;
 
 function StrToBool(const S: DelphiString): Boolean;

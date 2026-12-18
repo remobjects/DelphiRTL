@@ -137,6 +137,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="RTL\AnsiString.pas" />
+    <Compile Include="RTL\Compat.pas" />
     <Compile Include="RTL\Classes.Persistent.pas" />
     <Compile Include="RTL\Classes.StringList.pas" />
     <Compile Include="RTL\Collections.Dictionary.pas" />
